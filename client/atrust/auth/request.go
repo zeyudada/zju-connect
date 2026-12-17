@@ -26,7 +26,7 @@ func (s *Session) ServerVersionInfo() ([]byte, error) {
 	}
 	req.Header.Set("User-Agent", UserAgent)
 
-	resp, err := s.client.Do(req)
+	resp, err := s.request(req)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +72,7 @@ func (s *Session) authConfigContext(ctx context.Context, mod, needTicket, refres
 	req.Header.Set("x-sdp-rid", s.rid)
 	req.Header.Set("x-sdp-traceid", s.randSdpId())
 
-	resp, err := s.client.Do(req)
+	resp, err := s.request(req)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -142,6 +142,7 @@ func (s *Session) authConfigContext(ctx context.Context, mod, needTicket, refres
 	s.pubKey = re.Data.PubKey
 	s.pubKeyExp = re.Data.PubKeyExp
 	s.antiReplayRand = re.Data.AntiReplayRand
+	s.signKey = sangforSignatureKey(re.Data.AntiMITM)
 
 	isLogin := 0
 	if re.Data.IsLogin != nil {
@@ -198,7 +199,7 @@ func (s *Session) performAntiMITMRequestContext(ctx context.Context, data antiMI
 	req.Header.Set("x-sdp-rid", s.rid)
 	req.Header.Set("x-sdp-traceid", s.randSdpId())
 
-	resp, err := s.client.Do(req)
+	resp, err := s.request(req)
 	if err != nil {
 		return fmt.Errorf("aTrust anti-MITM request failed: %w", err)
 	}
@@ -258,6 +259,7 @@ func (s *Session) reportEnv() error {
 				"device": map[string]interface{}{
 					"type": "browser",
 				},
+				"mac_addresses": s.macAddresses,
 			},
 		},
 	}
@@ -268,8 +270,9 @@ func (s *Session) reportEnv() error {
 	req.Header.Set("Content-Type", "application/json;charset=utf-8")
 	req.Header.Set("x-csrf-token", s.csrfToken)
 	req.Header.Set("x-sdp-traceid", s.randSdpId())
+	req.Header.Set("X-Request-Sig", sangforHMAC(s.signKey, append([]byte("/controller/v1/public/reportEnv?"+WithSharedParams(nil).Encode()), body...)))
 
-	resp, err := s.client.Do(req)
+	resp, err := s.request(req)
 	if err != nil {
 		return err
 	}
@@ -384,7 +387,7 @@ func (s *Session) authCheck() (authStep, error) {
 	req.Header.Set("x-csrf-token", s.csrfToken)
 	req.Header.Set("x-sdp-traceid", s.randSdpId())
 
-	resp, err := s.client.Do(req)
+	resp, err := s.request(req)
 	if err != nil {
 		return authStep{}, err
 	}
@@ -425,7 +428,7 @@ func (s *Session) phoneNumber(authID string) ([]string, error) {
 	req.Header.Set("x-csrf-token", s.csrfToken)
 	req.Header.Set("x-sdp-traceid", s.randSdpId())
 
-	resp, err := s.client.Do(req)
+	resp, err := s.request(req)
 	if err != nil {
 		return nil, err
 	}
@@ -507,7 +510,7 @@ func (s *Session) authSms(step authStep) error {
 	req.Header.Set("x-csrf-token", s.csrfToken)
 	req.Header.Set("x-sdp-traceid", s.randSdpId())
 
-	resp, err := s.client.Do(req)
+	resp, err := s.request(req)
 	if err != nil {
 		return err
 	}
@@ -596,7 +599,7 @@ func (s *Session) secondarySMSCheckCodeImpl(step authStep, code string, skipSeco
 	req.Header.Set("x-csrf-token", s.csrfToken)
 	req.Header.Set("x-sdp-traceid", s.randSdpId())
 
-	resp, err := s.client.Do(req)
+	resp, err := s.request(req)
 	if err != nil {
 		return authStep{}, err
 	}
@@ -634,7 +637,7 @@ func (s *Session) onlineInfo() (string, error) {
 	req.Header.Set("x-csrf-token", s.csrfToken)
 	req.Header.Set("x-sdp-traceid", s.randSdpId())
 
-	resp, err := s.client.Do(req)
+	resp, err := s.request(req)
 	if err != nil {
 		return "", err
 	}
@@ -687,7 +690,7 @@ func (s *Session) ClientResource() ([]byte, error) {
 	req.Header.Set("x-csrf-token", s.csrfToken)
 	req.Header.Set("x-sdp-traceid", s.randSdpId())
 
-	resp, err := s.client.Do(req)
+	resp, err := s.request(req)
 	if err != nil {
 		return nil, err
 	}
@@ -711,7 +714,7 @@ func (s *Session) checkCode() ([]byte, error) {
 	req.Header.Set("User-Agent", UserAgent)
 	req.Header.Set("Accept", "image/webp,image/apng,image/*,*/*;q=0.8")
 
-	resp, err := s.client.Do(req)
+	resp, err := s.request(req)
 	if err != nil {
 		return nil, err
 	}
